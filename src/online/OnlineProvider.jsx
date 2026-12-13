@@ -29,7 +29,7 @@ import {
 const KEEPALIVE_MS = 12000;
 
 /* Realtime-Transport: Supabase, oder in der Entwicklung (VITE_FAKE_REALTIME=1) die Tab-Attrappe. */
-const FAKE = !supabase && import.meta.env.DEV && import.meta.env.VITE_FAKE_REALTIME === '1';
+const FAKE = import.meta.env.DEV && import.meta.env.VITE_FAKE_REALTIME === '1' && !supabase;
 const realtime = supabase || (FAKE ? createFakeRealtime() : null);
 
 /* Speicher-Schlüssel. Mit der Tab-Attrappe teilen sich alle Tabs localStorage: dort bekommt jeder Tab
