@@ -12,7 +12,6 @@ import { cx, hexA } from '../lib/utils.js';
 import { MAX_PROFILES, cleanName, profileAsPlayer } from '../store/profiles.js';
 import { joinRoster, validateRoster } from '../store/roster.js';
 import { useStore } from '../store/StoreProvider.jsx';
-import { ModeSwitch, OnlinePanel } from './online/OnlinePanel.jsx';
 
 /* ---------- Spieler-Setup ---------- */
 
@@ -192,14 +191,13 @@ function QuickAddForm({ takenNames, canSave, onGuest, onProfile }) {
   );
 }
 
-function SetupScreen({ gameId, onBack, onStarted, onProfiles, onRoom }) {
+function SetupScreen({ gameId, onBack, onStarted, onProfiles }) {
   const { state, actions } = useStore();
   const game = gameId ? getGame(gameId) : null;
   const range = game ? playerRangeFor(game) : { min: LIMITS.minPlayers, max: LIMITS.maxPlayers };
   const players = state.players;
   const profiles = state.profiles;
 
-  const [mode, setMode] = useState('local');
   const [pickerId, setPickerId] = useState(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -240,23 +238,6 @@ function SetupScreen({ gameId, onBack, onStarted, onProfiles, onRoom }) {
     else start();
   };
 
-  const modeSwitch = onRoom ? <ModeSwitch mode={mode} onChange={setMode} /> : null;
-
-  if (mode === 'online') {
-    return (
-      <Page
-        header={
-          <>
-            <AppHeader title={game ? game.title : 'Online-Raum'} subtitle="Online-Raum · mehrere Handys" onBack={onBack} />
-            {modeSwitch}
-          </>
-        }
-      >
-        <OnlinePanel game={game} onEnter={onRoom} />
-      </Page>
-    );
-  }
-
   return (
     <Page
       header={
@@ -266,7 +247,6 @@ function SetupScreen({ gameId, onBack, onStarted, onProfiles, onRoom }) {
             subtitle={game ? game.title + ' · ' + rangeLabel(range) : rangeLabel(range)}
             onBack={onBack}
           />
-          {modeSwitch}
           <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3">
             <p className="min-w-0 whitespace-nowrap pl-1 text-sm font-bold tabular-nums text-muted">{players.length} von {range.max}</p>
             <Button variant="secondary" icon={Shuffle} fit disabled={players.length < 2} onClick={doShuffle}>Reihenfolge mischen</Button>

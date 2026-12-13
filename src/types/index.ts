@@ -127,6 +127,38 @@ export interface GameViewProps<S = GameState> {
   endSession: () => void;
   /** Ergebnis an die Statistik melden. Zählt pro Partie nur einmal. */
   recordGameResult: (gameId: string, winnerIds: string | string[], participantIds: string[]) => void;
+  /** null im Lokal-Modus. Online: eigene Sicht dieses Handys. */
+  online?: OnlineViewProps | null;
+}
+
+/* ---------- Online-Gruppe (src/online/authority.js) ---------- */
+
+export interface OnlineViewProps {
+  /** Eigener Spieler, null für Zuschauer. */
+  me: Player | null;
+  /** Eigener Sitz in session.players, -1 für Zuschauer. */
+  seat: number;
+  isHost: boolean;
+  /** Gruppenmitglied ohne Platz in dieser Runde: nur öffentliche Infos anzeigen. */
+  spectator: boolean;
+  sendIntent: (name: string, args?: Record<string, unknown>) => void;
+  /** Ersetzt auf dem Sieger-Screen die lokalen Buttons ("Nochmal spielen" / "Anderes Spiel wählen"). */
+  endActions: unknown;
+}
+
+export type OnlineRoomStatus = 'group_lobby' | 'setup' | 'playing';
+
+export interface OnlineRoom {
+  code: string;
+  hostId: string;
+  status: OnlineRoomStatus;
+  /** null in der Gruppen-Lobby. */
+  gameId: string | null;
+  rules: Record<string, string | boolean> | null;
+  /** null = automatisch, sonst vom Host gewählte Mitspieler (der Host spielt immer mit). */
+  seats: string[] | null;
+  session: Session | null;
+  version: number;
 }
 
 export interface GameDefinition<S = GameState> {

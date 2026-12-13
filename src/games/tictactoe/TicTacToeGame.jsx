@@ -59,7 +59,7 @@ function tttResultInfo(state, players) {
   return { title: 'Unentschieden', sub: 'Kein Punkt · ' + nextName + ' beginnt', color: null, trophy: false };
 }
 
-function TicTacToeGame({ players, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult }) {
+function TicTacToeGame({ players, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult, online }) {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [boxRef, box] = useElementSize();
   const handled = useRef(null);
@@ -256,10 +256,14 @@ function TicTacToeGame({ players, gameState: state, setGameState, endTurn, pause
       </section>
 
       <div className="shrink-0 border-t border-line bg-ink/95 px-3 pt-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
-        <div className="flex gap-2">
-          <Button variant={over ? 'primary' : 'secondary'} size="act" icon={RotateCcw} onClick={onRestart} className="text-base">Neustart</Button>
-          <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">Zur Lobby</Button>
-        </div>
+        {online ? (
+          over ? online.endActions : <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">{online.isHost ? 'Partie abbrechen' : 'Gruppe verlassen'}</Button>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant={over ? 'primary' : 'secondary'} size="act" icon={RotateCcw} onClick={onRestart} className="text-base">Neustart</Button>
+            <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">Zur Lobby</Button>
+          </div>
+        )}
       </div>
 
       <ConfirmSheet

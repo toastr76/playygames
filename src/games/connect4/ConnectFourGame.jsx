@@ -58,7 +58,7 @@ function C4Side({ player, seat, active, faded }) {
   );
 }
 
-function ConnectFourGame({ players, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult }) {
+function ConnectFourGame({ players, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult, online }) {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [hot, setHot] = useState(null);
   const [flash, setFlash] = useState(null);
@@ -288,10 +288,14 @@ function ConnectFourGame({ players, gameState: state, setGameState, endTurn, pau
       </section>
 
       <div className="shrink-0 border-t border-line bg-ink/95 px-3 pt-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
-        <div className="flex gap-2">
-          <Button variant={over ? 'primary' : 'secondary'} size="act" icon={RotateCcw} onClick={onRestart} className="text-base">Neustart</Button>
-          <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">Zur Lobby</Button>
-        </div>
+        {online ? (
+          over ? online.endActions : <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">{online.isHost ? 'Partie abbrechen' : 'Gruppe verlassen'}</Button>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant={over ? 'primary' : 'secondary'} size="act" icon={RotateCcw} onClick={onRestart} className="text-base">Neustart</Button>
+            <Button variant="secondary" size="act" icon={House} onClick={toLobby} className="text-base">Zur Lobby</Button>
+          </div>
+        )}
       </div>
 
       <ConfirmSheet

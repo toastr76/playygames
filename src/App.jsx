@@ -38,11 +38,18 @@ function App() {
         onBack={goHome}
         onStarted={() => setRoute({ name: 'game' })}
         onProfiles={() => setRoute({ name: 'profiles', back: view })}
-        onRoom={() => setRoute({ name: 'room' })}
       />
     );
-  } else if (view.name === 'room') {
-    content = <RoomScreen onHome={goHome} />;
+  } else if (view.name === 'room' || (view.name === 'home' && online.active)) {
+    /* In einer Online-Gruppe ist der Startbildschirm die gemeinsame Gruppen-Lobby. */
+    content = (
+      <RoomScreen
+        mode={view.mode}
+        onHome={goHome}
+        onProfiles={() => setRoute({ name: 'profiles' })}
+        onScoreboard={() => setRoute({ name: 'scoreboard' })}
+      />
+    );
   } else if (view.name === 'profiles') {
     content = <ProfilesScreen onBack={() => setRoute(view.back || { name: 'home' })} />;
   } else if (view.name === 'scoreboard') {
@@ -56,7 +63,7 @@ function App() {
         onEditPlayers={() => setRoute({ name: 'setup', gameId: null })}
         onProfiles={() => setRoute({ name: 'profiles' })}
         onScoreboard={() => setRoute({ name: 'scoreboard' })}
-        onRoom={online.available ? () => setRoute({ name: 'room' }) : undefined}
+        onRoom={(mode) => setRoute({ name: 'room', mode })}
         onResume={() => { actions.prepareResume(); setRoute({ name: 'game' }); }}
       />
     );
@@ -67,7 +74,7 @@ function App() {
       className="app-root relative mx-auto flex w-full max-w-[480px] select-none flex-col overflow-hidden sm:border-x sm:border-line"
       onContextMenu={(e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); }}
     >
-      <main key={view.name + (view.gameId || '')} className="anim-screen h-full min-h-0">{content}</main>
+      <main key={(online.active && (view.name === 'home' || view.name === 'room') ? 'room' : view.name) + (view.gameId || '')} className="anim-screen h-full min-h-0">{content}</main>
       <RotateHint />
     </div>
   );

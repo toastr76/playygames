@@ -1,12 +1,18 @@
 /* =====================================================================
    Online · Autorität (rein funktional, ohne React und ohne Netz)
 
+   Ein Raum ist eine dauerhafte Gruppe: Code, Link und Mitglieder bleiben, Spiele wechseln.
+
    room = {
      code, hostId,                 Raum-Code (4 Zeichen) und Spieler-ID des Hosts
-     gameId, status,               gewähltes Spiel, 'lobby' | 'playing'
+     status,                       'group_lobby' (Spielauswahl) | 'setup' (Host bereitet ein Spiel vor) | 'playing'
+     gameId,                       null in der Gruppen-Lobby, sonst das gewählte Spiel
+     rules,                        Regelwahl des Hosts für gameId (live für alle sichtbar), sonst null
+     seats,                        null = automatisch, sonst vom Host gewählte Spieler-IDs für diese Runde
      session,                      null oder dieselbe Session-Struktur wie im Lokal-Modus (src/types)
      version                       steigt mit jeder Änderung; Grundlage für Reihenfolge und Konflikte
    }
+   Gruppenmitglieder, die nicht in session.players stehen, schauen zu (nur öffentliche Infos).
 
    action = { id, from, base, kind, ... }   von einem Spieler (player_action)
      kind 'state'   { next }               wie setGameState im Lokal-Modus
@@ -17,7 +23,7 @@
    dieselbe Funktion zur Vorhersage auf (sofortige Anzeige), der Host-Stand überschreibt sie danach.
    ===================================================================== */
 
-import { getGame } from '../games/registry.js';
+import { getGame, playerRangeFor, resolveRules } from '../games/registry.js';
 import { storeReducer } from '../store/reducer.js';
 import { uid } from '../lib/utils.js';
 import { PLAYER_COLORS } from '../lib/config.js';
@@ -51,9 +57,13 @@ function sessionReduce(session, action) {
   return storeReducer({ session }, action).session;
 }
 
-function createRoom(code, hostId, gameId) {
-  return { code, hostId, gameId, status: 'lobby', session: null, version: 1 };
+const ROOM_STATUSES = ['group_lobby', 'setup', 'playing'];
+
+function createRoom(code, hostId) {
+  return { code, hostId, status: 'group_lobby', gameId: null, rules: null, seats: null, session: null, version: 1 };
 }
+
+const bump = (room, patch) => ({ ...room, ...patch, version: room.version + 1 });
 
 /* Spielerliste für den Start: Doppelte Namen bekommen eine Nummer, doppelte Farben die erste freie Farbe. */
 function seatPlayers(members) {
@@ -70,23 +80,78 @@ function seatPlayers(members) {
   });
 }
 
-function startRoomGame(room, players, rules, now) {
+/* Passt die Gruppengröße zum Spiel? 'few' (zu wenige), 'many' (Auswahl nötig) oder 'ok'. */
+function groupFit(game, count) {
+  const range = playerRangeFor(game);
+  if (count < range.min) return 'few';
+  if (count > range.max) return 'many';
+  return 'ok';
+}
+
+/* Wer spielt diese Runde mit? members: aktuelle Gruppe (Host zuerst). Der Host spielt immer mit (er führt die
+   Spiellogik aus). Ohne Auswahl: die ersten max Mitglieder. Ergebnis: Liste der Mitglieder in Gruppenreihenfolge. */
+function activeSeats(room, members) {
   const game = getGame(room.gameId);
-  if (!game) return room;
-  const session = {
+  if (!game) return [];
+  const max = playerRangeFor(game).max;
+  const host = members.filter((m) => m.id === room.hostId);
+  const others = members.filter((m) => m.id !== room.hostId);
+  const picked = Array.isArray(room.seats) ? others.filter((m) => room.seats.indexOf(m.id) >= 0) : others;
+  return host.concat(picked).slice(0, max);
+}
+
+/* Gruppen-Lobby -> Setup: Host tippt ein Spiel an. */
+function selectRoomGame(room, gameId, rules) {
+  const game = getGame(gameId);
+  if (!game || game.status !== 'ready' || room.status === 'playing') return room;
+  return bump(room, { status: 'setup', gameId, rules: resolveRules(game, rules), seats: null, session: null });
+}
+
+/* Setup: Regeln oder Sitzauswahl ändern (live für alle). */
+function updateRoomSetup(room, patch) {
+  if (room.status !== 'setup') return room;
+  const game = getGame(room.gameId);
+  const next = {};
+  if (patch && patch.rules) next.rules = resolveRules(game, patch.rules);
+  if (patch && 'seats' in patch) next.seats = Array.isArray(patch.seats) ? patch.seats.filter((id) => typeof id === 'string' && id !== room.hostId) : null;
+  if (next.rules && JSON.stringify(next.rules) === JSON.stringify(room.rules) && !('seats' in next)) return room;
+  return bump(room, next);
+}
+
+function makeSession(game, players, rules, now) {
+  return {
     id: uid('s'), gameId: game.id, players, turnIndex: 0, round: 1, turns: 0,
     phase: 'turn', gameState: game.createState(players, rules), startedAt: now, updatedAt: now,
   };
-  return { ...room, status: 'playing', session, version: room.version + 1 };
 }
 
-function stopRoomGame(room) {
-  return { ...room, status: 'lobby', session: null, version: room.version + 1 };
+/* Setup -> Spiel. players: Spielerliste (seatPlayers). */
+function startRoomGame(room, players, rules, now) {
+  const game = getGame(room.gameId);
+  if (!game || !Array.isArray(players)) return room;
+  const range = playerRangeFor(game);
+  if (players.length < range.min || players.length > range.max) return room;
+  const r = resolveRules(game, rules || room.rules);
+  return bump(room, { status: 'playing', rules: r, session: makeSession(game, players, r, now) });
 }
 
-function setRoomGame(room, gameId) {
-  if (room.status !== 'lobby' || !getGame(gameId)) return room;
-  return { ...room, gameId, version: room.version + 1 };
+/* Nach Spielende: dasselbe Spiel mit denselben Spielern und Regeln neu starten (neue Session, neue Statistik-Partie). */
+function restartRoomGame(room, now) {
+  if (room.status !== 'playing' || !room.session) return room;
+  const game = getGame(room.gameId);
+  return bump(room, { session: makeSession(game, room.session.players, room.rules || resolveRules(game, null), now) });
+}
+
+/* Zurück in die Gruppen-Lobby (alle Handys gleichzeitig). */
+function backToGroupLobby(room) {
+  return bump(room, { status: 'group_lobby', gameId: null, rules: null, seats: null, session: null });
+}
+
+/* Ist die laufende Partie entschieden? (game.online.over, sonst phase === 'over') */
+function isSessionOver(game, session) {
+  if (!game || !session) return false;
+  if (game.online && typeof game.online.over === 'function') return !!game.online.over(session);
+  return !!session.gameState && session.gameState.phase === 'over';
 }
 
 /* Wer darf gerade handeln? Sitzindex, 'host', 'any' oder 'none' (nur Intents). Standard: der Spieler am Zug. */
@@ -158,22 +223,29 @@ function acceptIncoming(incoming, pending, resync) {
   return { accept: true, pending: null };
 }
 
-/* Eingehenden Raum (vom Netz oder aus dem Speicher) prüfen. */
+/* Eingehenden Raum (vom Netz oder aus dem Speicher) prüfen. Ungültige Zwischenstände fallen in die Gruppen-Lobby. */
 function sanitizeRoom(raw) {
   if (!raw || typeof raw !== 'object' || !isRoomCode(raw.code) || typeof raw.hostId !== 'string') return null;
-  if (!getGame(raw.gameId) || !Number.isInteger(raw.version)) return null;
-  const playing = raw.status === 'playing' && raw.session && typeof raw.session === 'object' && Array.isArray(raw.session.players);
+  if (!Number.isInteger(raw.version)) return null;
+  const game = raw.gameId ? getGame(raw.gameId) : null;
+  let status = ROOM_STATUSES.indexOf(raw.status) >= 0 ? raw.status : 'group_lobby';
+  const hasSession = raw.session && typeof raw.session === 'object' && Array.isArray(raw.session.players) && raw.session.gameId === raw.gameId;
+  if (!game) status = 'group_lobby';
+  if (status === 'playing' && !hasSession) status = game ? 'setup' : 'group_lobby';
   return {
     code: raw.code,
     hostId: raw.hostId,
-    gameId: raw.gameId,
-    status: playing ? 'playing' : 'lobby',
-    session: playing ? raw.session : null,
+    status,
+    gameId: status === 'group_lobby' ? null : game.id,
+    rules: status === 'group_lobby' ? null : resolveRules(game, raw.rules),
+    seats: status === 'setup' && Array.isArray(raw.seats) ? raw.seats.filter((id) => typeof id === 'string') : null,
+    session: status === 'playing' ? raw.session : null,
     version: raw.version,
   };
 }
 
 export {
   CODE_ALPHABET, CODE_LENGTH, makeRoomCode, normalizeRoomCode, isRoomCode, sessionReduce, createRoom, seatPlayers,
-  startRoomGame, stopRoomGame, setRoomGame, onlineActor, canPropose, isViewLocked, applyAction, acceptIncoming, sanitizeRoom,
+  ROOM_STATUSES, groupFit, activeSeats, selectRoomGame, updateRoomSetup, startRoomGame, restartRoomGame, backToGroupLobby,
+  isSessionOver, onlineActor, canPropose, isViewLocked, applyAction, acceptIncoming, sanitizeRoom,
 };

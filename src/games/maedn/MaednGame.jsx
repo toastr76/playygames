@@ -296,7 +296,7 @@ function ludoStatusText({ state, player, players, rolling, moves, forced, threeT
   return '';
 }
 
-function LudoGame({ players, player, round, gameState: state, setGameState, endTurn, pause, finish, recordGameResult }) {
+function LudoGame({ players, player, round, gameState: state, setGameState, endTurn, pause, finish, recordGameResult, online }) {
   const pi = players.findIndex((p) => p.id === player.id);
   const color = colorById(player.colorId);
   const [rolling, setRolling] = useState(false);
@@ -469,10 +469,12 @@ function LudoGame({ players, player, round, gameState: state, setGameState, endT
                 <p className="text-sm text-muted">Alle 4 Figuren sind im Ziel.</p>
               </div>
             </div>
-            <div className="flex gap-2">
-              <Button variant="primary" size="act" icon={Play} onClick={newRound}>Neue Runde</Button>
-              <Button variant="secondary" size="act" icon={Flag} fit onClick={finish} className="px-4">Beenden</Button>
-            </div>
+            {online ? online.endActions : (
+              <div className="flex gap-2">
+                <Button variant="primary" size="act" icon={Play} onClick={newRound}>Neue Runde</Button>
+                <Button variant="secondary" size="act" icon={Flag} fit onClick={finish} className="px-4">Beenden</Button>
+              </div>
+            )}
           </div>
         ) : (
           <button

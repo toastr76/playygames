@@ -91,7 +91,7 @@ function KniffelSheet({ players, state, pi, selected }) {
   );
 }
 
-function KniffelPodium({ players, state, endTurn, pause, endSession, recordGameResult }) {
+function KniffelPodium({ players, state, endTurn, pause, endSession, recordGameResult, online }) {
   const ranking = kniffelRanking(state);
   const winners = ranking.filter((r) => r.place === 1);
   useReportResult('kniffel', recordGameResult, true, winners.map((w) => players[w.index].id), players);
@@ -110,12 +110,12 @@ function KniffelPodium({ players, state, endTurn, pause, endSession, recordGameR
   return (
     <Page
       header={<AppHeader title="Kniffel" subtitle="Siegerehrung" />}
-      footer={
+      footer={online ? online.endActions : (
         <div className="flex flex-col gap-2">
           <Button variant="primary" size="lg" icon={Play} onClick={again}>Nochmal spielen</Button>
           <Button variant="secondary" size="lg" icon={House} onClick={toLobby}>Zur Lobby</Button>
         </div>
-      }
+      )}
     >
       <div className="flex flex-col gap-4">
         <section
@@ -164,7 +164,7 @@ function KniffelPodium({ players, state, endTurn, pause, endSession, recordGameR
   );
 }
 
-function KniffelGame({ players, player, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult }) {
+function KniffelGame({ players, player, gameState: state, setGameState, endTurn, pause, endSession, recordGameResult, online }) {
   const pi = players.findIndex((p) => p.id === player.id);
   const color = colorById(player.colorId);
   const vw = useViewportWidth();
@@ -178,7 +178,7 @@ function KniffelGame({ players, player, gameState: state, setGameState, endTurn,
 
   useEffect(() => () => { rollBusy.current = false; rollTimers.current.forEach((t) => { clearTimeout(t); clearInterval(t); }); }, []);
 
-  if (state.phase === 'over') return <KniffelPodium players={players} state={state} endTurn={endTurn} pause={pause} endSession={endSession} recordGameResult={recordGameResult} />;
+  if (state.phase === 'over') return <KniffelPodium players={players} state={state} endTurn={endTurn} pause={pause} endSession={endSession} online={online} recordGameResult={recordGameResult} />;
 
   const dieSize = Math.max(44, Math.min(56, Math.floor((vw - 24 - 4 * 8) / 5)));
   const mine = state.sheets[pi];

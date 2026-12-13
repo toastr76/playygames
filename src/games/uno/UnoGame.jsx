@@ -71,9 +71,13 @@ function UnoColorSheet({ open, onPick, onClose }) {
 
 /* player: wer am Zug ist. Online zeigt jedes Handy die Hand des eigenen Spielers (viewer);
    legen, ziehen und UNO! gehen nur, wenn er auch am Zug ist. */
+const NO_CARDS = [];
+
 function UnoTurnView({ players, player, idx, turns, gameState: state, setGameState, endTurn, pause, online }) {
+  /* Zuschauer (online, ohne Platz in der Runde) sehen keine Handkarten, nur Ablage, Stapel und Kartenzahlen. */
+  const spectator = !!(online && online.spectator);
   const viewer = online && online.me ? online.me : player;
-  const myTurn = !online || viewer.id === player.id;
+  const myTurn = !online || (!spectator && viewer.id === player.id);
   const [selected, setSelected] = useState(null);
   const [pickColorFor, setPickColorFor] = useState(null);
   const [localHint, setLocalHint] = useState(null);
@@ -83,7 +87,7 @@ function UnoTurnView({ players, player, idx, turns, gameState: state, setGameSta
   useEffect(() => () => clearTimeout(shakeTimer.current), []);
 
   const sizes = unoSizes(useViewportHeight());
-  const hand = state.hands[viewer.id];
+  const hand = spectator ? NO_CARDS : state.hands[viewer.id];
   const sorted = useMemo(() => unoSortHand(hand), [hand]);
   const topId = unoTopId(state);
   const color = colorById(player.colorId);
@@ -100,7 +104,8 @@ function UnoTurnView({ players, player, idx, turns, gameState: state, setGameSta
   }, [state.drawnId]);
 
   let baseHint;
-  if (!myTurn) baseHint = player.name + ' ist am Zug. Du siehst nur deine eigenen Karten.';
+  if (spectator) baseHint = player.name + ' ist am Zug. Als Zuschauer bleiben alle Handkarten verdeckt.';
+  else if (!myTurn) baseHint = player.name + ' ist am Zug. Du siehst nur deine eigenen Karten.';
   else if (state.pending > 0) baseHint = 'Strafe: ' + state.pending + ' Karten. Lege +2 oder ziehe.';
   else if (state.drawnId !== null) baseHint = unoMatches(state, state.drawnId) ? 'Gezogene Karte passt: legen oder passen.' : 'Passt nicht. Passe, um den Zug zu beenden.';
   else if (playableCount === 0) baseHint = 'Keine passende Karte. Zieh eine Karte.';
@@ -264,8 +269,8 @@ function UnoTurnView({ players, player, idx, turns, gameState: state, setGameSta
       <div
         className="hand-scroll isolate shrink-0 overflow-x-auto overflow-y-hidden"
         style={{ paddingTop: 36, paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}
-        aria-label={online ? 'Deine Handkarten, ' + viewer.name : 'Deine Handkarten'}
-        data-uno-hand={viewer.id}
+        aria-label={spectator ? 'Zuschauer, keine Handkarten' : online ? 'Deine Handkarten, ' + viewer.name : 'Deine Handkarten'}
+        data-uno-hand={spectator ? 'spectator' : viewer.id}
       >
         <div className="mx-auto flex w-max items-end px-4">
           {sorted.map((id, i) => {
@@ -314,7 +319,7 @@ function UnoTurnView({ players, player, idx, turns, gameState: state, setGameSta
   );
 }
 
-function UnoWinner({ players, gameState: state, endTurn, pause, finish, recordGameResult }) {
+function UnoWinner({ players, gameState: state, endTurn, pause, finish, recordGameResult, online }) {
   const winnerIdx = players.findIndex((p) => p.id === state.winner);
   const winner = players[winnerIdx];
   useReportResult('uno', recordGameResult, true, [state.winner], players);
@@ -334,12 +339,12 @@ function UnoWinner({ players, gameState: state, endTurn, pause, finish, recordGa
           right={<IconButton label="Zum Start" onClick={pause} className="bg-raised"><House size={22} aria-hidden="true" /></IconButton>}
         />
       }
-      footer={
+      footer={online ? online.endActions : (
         <div className="flex flex-col gap-2">
           <Button variant="primary" size="xl" icon={Play} onClick={newRound}>Neue Runde</Button>
           <Button variant="ghost" icon={Flag} onClick={finish}>Spiel beenden</Button>
         </div>
-      }
+      )}
     >
       <div className="flex flex-col gap-4">
         <section

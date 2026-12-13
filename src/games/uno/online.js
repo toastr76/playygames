@@ -4,6 +4,7 @@
 const online = {
   actor: (session) => (session.gameState.winner ? 'host' : session.turnIndex),
   selfGated: (session) => !session.gameState.winner,
+  over: (session) => !!session.gameState.winner,
 };
 
 export { online };

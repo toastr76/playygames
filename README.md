@@ -7,7 +7,7 @@ mehreren Handys über Supabase Realtime. Vite + React 18 + Tailwind CSS 3.4, als
 npm install
 npm run dev          # http://localhost:5173 (mit --host auch im WLAN fürs Handy erreichbar)
 npm run build        # Produktions-Build nach dist/
-npm test             # test:logic (~900 Partien headless) + test:online (Online-Autorität, Netz-Simulation)
+npm test             # test:logic (~900 Partien headless) + test:online (Autorität, Gruppen-Spielwechsel, Netz-Simulation)
 npm run typecheck    # prüft src/types, lib/supabase.ts
 ```
 
@@ -66,7 +66,14 @@ Browsers (`window.__pnpFakeNet.down()/.up()` simuliert Funklöcher). Nicht im Pr
 
 ### Ablauf
 
-- **Raum**: 4-stelliger Code (ohne verwechselbare Zeichen), Link `?room=CODE`. Presence zeigt, wer da ist.
+- **Gruppe statt Einzelraum**: Auf dem Startbildschirm „Gruppe erstellen“ oder „Gruppe beitreten“. Code (4 Zeichen,
+  ohne verwechselbare Zeichen), Link `?room=CODE` und QR-Code bleiben für beliebig viele Spiele gleich.
+  Raum-Status: `group_lobby` (gemeinsame Spielübersicht) → `setup` (Host wählt Regeln und Mitspieler, alle sehen es live)
+  → `playing` → nach Spielende „Nochmal spielen“ (neue Partie, gleiche Spieler) oder „Anderes Spiel wählen“
+  (alle Handys zurück in die Gruppen-Lobby). Nur der Host wählt und startet.
+- **Gruppengröße**: Zu wenige für ein Spiel → Kachel abgedunkelt („Ab 3 Spielern“). Zu viele → der Host tippt an, wer
+  mitspielt (er selbst spielt immer mit, weil sein Handy die Spiellogik führt); die anderen schauen live zu.
+  Zuschauer sehen nur öffentliche Infos: keine UNO-Hände, keine Flotten, kein Impostor-Wort vor der Auflösung.
 - **Host-autoritativ**: Der Ersteller hält den gültigen Stand (`room.version`). Mitspieler führen ihren Zug mit
   derselben reinen Logik aus (sofortige Anzeige) und senden `player_action` mit der Version, auf der er beruht.
   Der Host prüft: Ist der Absender dran (`games/<id>/online.js` → `actor`)? Ist die Version aktuell?
@@ -85,7 +92,7 @@ Browsers (`window.__pnpFakeNet.down()/.up()` simuliert Funklöcher). Nicht im Pr
 - Der vollständige Spielstand geht an alle Handys, die Oberfläche zeigt nur die eigenen Geheimnisse
   (UNO-Hand, Impostor-Rolle, Flotte). Wer die Entwicklerwerkzeuge öffnet, könnte mehr sehen: für Freunde ok,
   nicht für Turniere.
-- Ohne Host läuft nichts weiter: Verlässt der Host den Raum, endet er für alle.
+- Ohne Host läuft nichts weiter: Verlässt der Host die Gruppe, endet sie für alle.
 - Ticking Bomb: Die Zündschnur misst der Host. Gehen die Uhren der Handys stark auseinander, kann die
   Anzeige etwas abweichen.
 - Die RLS-Regeln in `schema.sql` sind absichtlich offen (jeder mit dem Key darf lesen und eintragen).

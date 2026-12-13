@@ -178,6 +178,34 @@ function ImpRoleOnline({ players, gameState: state, pause, online }) {
   );
 }
 
+/* Online-Zuschauer: Rollen werden verteilt. Zeigt nur, wer schon bereit ist, nie Wort oder Rollen. */
+function ImpRoleSpectator({ players, gameState: state, pause }) {
+  const seen = Array.isArray(state.seen) ? state.seen : [];
+  return (
+    <div className="flex h-full min-h-0 flex-col px-4" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
+      <h1 className="sr-only">Impostor, Rollen werden verteilt</h1>
+      <header className="flex shrink-0 items-center gap-3 pb-2 pt-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-2xl font-extrabold leading-tight">Rollen werden verteilt</p>
+          <p className="text-sm font-semibold text-muted">{seen.length} von {players.length} bereit</p>
+        </div>
+        <IconButton label="Menü" onClick={pause} className="text-muted"><House size={22} aria-hidden="true" /></IconButton>
+      </header>
+      <div data-imp-spectator className="my-2 flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-[32px] border-2 border-dashed border-line px-5 text-center">
+        <Fingerprint size={52} strokeWidth={2} aria-hidden="true" className="text-accent" />
+        <p className="max-w-[300px] text-sm font-semibold leading-snug text-muted">Jeder sieht gerade seine Rolle auf dem eigenen Handy. Als Zuschauer bleiben Wort und Impostor für dich geheim, bis zur Auflösung.</p>
+        <ul className="flex flex-wrap justify-center gap-2">
+          {players.map((p, i) => (
+            <li key={p.id} className={cx('flex items-center gap-1.5 rounded-full border px-2 py-1 text-sm font-bold', seen.indexOf(i) >= 0 ? 'border-accent text-fg' : 'border-line text-muted')}>
+              <PlayerAvatar player={p} size={24} /> {p.name} {seen.indexOf(i) >= 0 && <Check size={14} aria-hidden="true" className="text-accent" />}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function ImpPlayerChip({ player, out, starter }) {
   const color = colorById(player.colorId).hex;
   return (
@@ -340,7 +368,7 @@ function ImpRoleRow({ player, isImp }) {
 }
 
 /* Auflösung: erst Spannung, dann die Rolle des Rausgewählten, dann (am Ende) alle Rollen und das Wort. */
-function ImpReveal({ players, gameState: state, setGameState, endTurn, pause, finish, endSession }) {
+function ImpReveal({ players, gameState: state, setGameState, endTurn, pause, finish, endSession, online }) {
   const n = players.length;
   const over = state.phase === 'over';
   const hasVote = state.voted !== null;
@@ -432,7 +460,7 @@ function ImpReveal({ players, gameState: state, setGameState, endTurn, pause, fi
           {!over && <div className="min-h-0 flex-1" />}
 
           <div className="flex shrink-0 flex-col gap-2">
-            {over ? (
+            {over && online ? online.endActions : over ? (
               <>
                 <Button variant="primary" size="xl" icon={RotateCcw} onClick={() => setConfirmRestart(true)} data-imp-again>Nochmal spielen</Button>
                 <Button variant="secondary" size="lg" icon={House} onClick={toLobby}>Zur Lobby</Button>
@@ -461,6 +489,7 @@ function ImpostorGame(props) {
   const over = state.phase === 'over';
   const winnerIds = over ? impWinnerSeats(state, players.length).map((i) => players[i].id) : [];
   useReportResult('impostor', recordGameResult, over, winnerIds, players);
+  if (state.phase === 'roles' && props.online && props.online.spectator) return <ImpRoleSpectator {...props} />;
   if (state.phase === 'roles' && props.online) return <ImpRoleOnline {...props} />;
   if (state.phase === 'roles') return <ImpRole key={state.roleIndex} {...props} />;
   if (state.phase === 'discussion') return <ImpDiscussion key={'d' + state.round} {...props} />;

@@ -5,14 +5,15 @@ import { resolveRules } from '../games/registry.js';
 import { cx } from '../lib/utils.js';
 import { useStore } from '../store/StoreProvider.jsx';
 
-function RuleSwitch({ game, rule, on }) {
+function RuleSwitch({ game, rule, on, readOnly }) {
   const { actions } = useStore();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      onClick={() => actions.setRule(game.id, rule.id, !on)}
+      disabled={readOnly}
+      onClick={() => { if (!readOnly) actions.setRule(game.id, rule.id, !on); }}
       className={cx('flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition active:bg-raised', FOCUS_RING)}
     >
       <span className="min-w-0 flex-1">
@@ -28,7 +29,7 @@ function RuleSwitch({ game, rule, on }) {
 }
 
 /* Auswahl-Regel: Segment-Schalter mit 2 bis 3 Optionen, darunter die Erklärung der gewählten Option. */
-function RuleChoice({ game, rule, value, playerCount }) {
+function RuleChoice({ game, rule, value, playerCount, readOnly }) {
   const { state, actions } = useStore();
   const count = Number.isInteger(playerCount) ? playerCount : state.players.length;
   const fits = (o) => !o.minPlayers || count >= o.minPlayers;
@@ -48,8 +49,8 @@ function RuleChoice({ game, rule, value, playerCount }) {
               type="button"
               role="radio"
               aria-checked={on}
-              disabled={!fits(o)}
-              onClick={() => actions.setRule(game.id, rule.id, o.id)}
+              disabled={readOnly || !fits(o)}
+              onClick={() => { if (!readOnly) actions.setRule(game.id, rule.id, o.id); }}
               className={cx(
                 'flex min-h-12 items-center justify-center rounded-xl px-1.5 text-center text-sm font-extrabold leading-tight transition active:scale-[0.97] disabled:opacity-40',
                 on ? 'bg-accent text-onaccent' : 'text-fg',
@@ -80,17 +81,18 @@ function RuleInfo({ rule }) {
 }
 
 /* playerCount: Spielerzahl für Optionen mit minPlayers (Online-Raum: Teilnehmer statt lokaler Rundenliste). */
-function RulesCard({ game, playerCount }) {
+/* values + readOnly: fremde Regelwahl nur anzeigen (Online-Mitspieler sehen die Wahl des Hosts live). */
+function RulesCard({ game, playerCount, values: fixed, readOnly }) {
   const { state } = useStore();
   const [showInfo, setShowInfo] = useState(false);
-  const values = resolveRules(game, state.rules[game.id]);
+  const values = resolveRules(game, fixed || state.rules[game.id]);
   return (
     <section className="mb-3 rounded-3xl border border-line bg-surface p-2" aria-label={game.title + '-Regeln'}>
       <h2 className="px-2 pb-1 pt-1.5 text-sm font-extrabold uppercase tracking-[0.18em] text-muted">{game.title}-Regeln</h2>
       {game.rules.map((rule) => {
         if (rule.type === 'info') return <RuleInfo key={rule.id} rule={rule} />;
-        if (rule.type === 'choice') return <RuleChoice key={rule.id} game={game} rule={rule} value={values[rule.id]} playerCount={playerCount} />;
-        return <RuleSwitch key={rule.id} game={game} rule={rule} on={values[rule.id]} />;
+        if (rule.type === 'choice') return <RuleChoice key={rule.id} game={game} rule={rule} value={values[rule.id]} playerCount={playerCount} readOnly={readOnly} />;
+        return <RuleSwitch key={rule.id} game={game} rule={rule} on={values[rule.id]} readOnly={readOnly} />;
       })}
       {game.rulesSummary.length > 0 && (
         <>

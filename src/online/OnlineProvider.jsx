@@ -15,14 +15,13 @@ import { supabase } from '../lib/supabase.ts';
 import { createFakeRealtime } from './fakeRealtime.js';
 import { safeStorage } from '../store/storage.js';
 import { useStore } from '../store/StoreProvider.jsx';
-import { getGame, resolveRules } from '../games/registry.js';
 import { uid } from '../lib/utils.js';
 import { AVATARS, LIMITS, PLAYER_COLORS } from '../lib/config.js';
 import { RoomConnection } from './connection.js';
 import { saveMatchResult, flushQueue } from './cloudStats.js';
 import {
-  acceptIncoming, applyAction, createRoom, isRoomCode, makeRoomCode, normalizeRoomCode, sanitizeRoom, seatPlayers,
-  setRoomGame, startRoomGame, stopRoomGame,
+  acceptIncoming, activeSeats, applyAction, backToGroupLobby, createRoom, isRoomCode, makeRoomCode, normalizeRoomCode,
+  restartRoomGame, sanitizeRoom, seatPlayers, selectRoomGame, startRoomGame, updateRoomSetup,
 } from './authority.js';
 
 
@@ -132,6 +131,8 @@ function OnlineProvider({ children }) {
   const [notice, setNotice] = useState(null);
 
   const roomRef = useRef(room);
+  const membersRef = useRef(members);
+  membersRef.current = members;
   const activeRef = useRef(active);
   activeRef.current = active;
   const connRef = useRef(null);
@@ -163,7 +164,7 @@ function OnlineProvider({ children }) {
     const isHost = active.role === 'host';
     writeRoomParam(active.code);
     if (isHost && !roomRef.current) {
-      const fresh = createRoom(active.code, active.me.id, active.gameId || 'uno');
+      const fresh = createRoom(active.code, active.me.id);
       roomRef.current = fresh;
       setRoomState(fresh);
       safeStorage.set(KEYS.room, fresh);
@@ -190,7 +191,7 @@ function OnlineProvider({ children }) {
           setMembers(list);
           /* Code schon vergeben (anderer Host im Channel): frisch erstellten Raum mit neuem Code anlegen. */
           const cur = roomRef.current;
-          if (isHost && cur && cur.status === 'lobby' && cur.version <= 2 && list.some((m) => m.host && m.id !== active.me.id)) {
+          if (isHost && cur && cur.status === 'group_lobby' && cur.version <= 2 && list.some((m) => m.host && m.id !== active.me.id)) {
             const code = makeRoomCode();
             setNotice('Der Code war schon vergeben, neuer Raum: ' + code);
             const next = { ...active, code };
@@ -271,19 +272,28 @@ function OnlineProvider({ children }) {
     };
   }, [active && active.code, active && active.role, active && active.me.id]);
 
+  /* Host im Setup: Regeländerungen (RulesCard schreibt in den Store) live an alle verteilen. */
+  const hostRules = room && active && active.role === 'host' && room.status === 'setup' ? storeState.rules[room.gameId] : undefined;
+  useEffect(() => {
+    const cur = roomRef.current;
+    if (!hostRules || !cur || cur.status !== 'setup' || !activeRef.current || activeRef.current.role !== 'host') return;
+    const next = updateRoomSetup(cur, { rules: hostRules });
+    if (next !== cur) commitHostRoom(next);
+  }, [hostRules, commitHostRoom]);
+
   /* Geänderte Identität (Name, Farbe) ohne Neuverbindung weitergeben. */
   useEffect(() => {
     if (active && connRef.current) connRef.current.updateMe(active.me);
   }, [active && active.me.name, active && active.me.colorId, active && active.me.avatarId]);
 
   const actions = useMemo(() => {
-    const start = (role, code, identity, gameId) => {
+    const start = (role, code, identity) => {
       const me = sanitizeIdentity(identity);
       if (!me || !realtime) return false;
       safeStorage.set(KEYS.identity, me);
-      const next = { code, role, me, joinedAt: Date.now(), gameId };
+      const next = { code, role, me, joinedAt: Date.now() };
       if (role === 'host') {
-        const fresh = createRoom(code, me.id, gameId);
+        const fresh = createRoom(code, me.id);
         roomRef.current = fresh;
         setRoomState(fresh);
         safeStorage.set(KEYS.room, fresh);
@@ -318,14 +328,22 @@ function OnlineProvider({ children }) {
       if (connRef.current) connRef.current.sendAction(action);
     };
 
+    const hostDo = (fn) => {
+      const a = activeRef.current;
+      const cur = roomRef.current;
+      if (!a || a.role !== 'host' || !cur) return;
+      const next = fn(cur);
+      if (next && next !== cur) commitHostRoom(next);
+    };
+
     return {
       identityDefaults() {
         const saved = sanitizeIdentity(safeStorage.get(KEYS.identity, null));
         return saved || { id: deviceId(), name: '', colorId: PLAYER_COLORS[0].id, avatarId: AVATARS[0].id };
       },
       deviceId,
-      createRoom(identity, gameId) {
-        return start('host', makeRoomCode(), identity, gameId);
+      createRoom(identity) {
+        return start('host', makeRoomCode(), identity);
       },
       joinRoom(code, identity) {
         const c = normalizeRoomCode(code);
@@ -340,22 +358,30 @@ function OnlineProvider({ children }) {
         setRoomState(null);
         setActive(null);
       },
-      setGame(gameId) {
-        const a = activeRef.current;
-        if (a && a.role === 'host' && roomRef.current) commitHostRoom(setRoomGame(roomRef.current, gameId));
+      /* Host: Spiel antippen -> Setup für alle. Regeln kommen aus der eigenen Regelwahl (wie im Lokal-Modus). */
+      selectGame(gameId) {
+        hostDo((cur) => selectRoomGame(cur, gameId, storeRef.current.rules[gameId]));
       },
-      startGame(memberList) {
-        const a = activeRef.current;
-        const cur = roomRef.current;
-        if (!a || a.role !== 'host' || !cur) return;
-        const game = getGame(cur.gameId);
-        const players = seatPlayers(memberList);
-        const rules = resolveRules(game, storeRef.current.rules[game.id]);
-        commitHostRoom(startRoomGame(cur, players, rules, Date.now()));
+      /* Host: Mitspieler dieser Runde an/aus (der Host selbst spielt immer mit). */
+      toggleSeat(playerId) {
+        hostDo((cur) => {
+          const ids = activeSeats(cur, membersRef.current).map((m) => m.id).filter((id) => id !== cur.hostId);
+          const next = ids.indexOf(playerId) >= 0 ? ids.filter((id) => id !== playerId) : ids.concat(playerId);
+          return updateRoomSetup(cur, { seats: next });
+        });
       },
-      stopGame() {
-        const a = activeRef.current;
-        if (a && a.role === 'host' && roomRef.current) commitHostRoom(stopRoomGame(roomRef.current));
+      startGame() {
+        hostDo((cur) => {
+          if (cur.status !== 'setup') return cur;
+          const players = seatPlayers(activeSeats(cur, membersRef.current));
+          return startRoomGame(cur, players, cur.rules, Date.now());
+        });
+      },
+      restartGame() {
+        hostDo((cur) => restartRoomGame(cur, Date.now()));
+      },
+      backToLobby() {
+        hostDo((cur) => backToGroupLobby(cur));
       },
       setGameState(next) { submit({ kind: 'state', next }); },
       endTurn(next, opts) {

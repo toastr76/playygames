@@ -353,7 +353,8 @@ function TickingBombGame({ players, gameState: state, setGameState, endTurn, pau
             <span className="text-sm font-bold opacity-80">{aliveCount} Spieler sind noch dabei</span>
           </button>
         )}
-        {state.phase === 'over' && (
+        {state.phase === 'over' && online && <div className="flex h-full flex-col justify-end">{online.endActions}</div>}
+        {state.phase === 'over' && !online && (
           <div className="flex h-full flex-col gap-2">
             <button type="button" data-tb-action="restart" onClick={onRestart} className={cx('flex min-h-0 flex-1 items-center justify-center gap-3 rounded-3xl bg-accent text-onaccent transition active:scale-[0.98]', FOCUS_RING)}>
               <RotateCcw size={36} strokeWidth={2.6} aria-hidden="true" />

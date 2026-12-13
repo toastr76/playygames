@@ -8,17 +8,27 @@ import { describeSession, getGame, getGames, playerRangeFor, rangeLabel } from '
 import { cx, hexA, timeAgo } from '../lib/utils.js';
 import { safeStorage } from '../store/storage.js';
 import { useStore } from '../store/StoreProvider.jsx';
-import { LogOut, Wifi } from 'lucide-react';
-import { useOnline } from '../online/OnlineProvider.jsx';
+import { Globe, LogIn, Wifi } from 'lucide-react';
 
-function GameTile({ game, onPick }) {
+/* Online-Gruppe: note (Hinweis statt Spielerzahl, z. B. "Ab 3 Spielern"), dimmed (abgedunkelt),
+   disabled (nicht antippbar, z. B. für Mitspieler), selected (Host bereitet dieses Spiel vor). */
+function GameTile({ game, onPick, note, dimmed, disabled, selected }) {
   const Cover = game.Cover;
   const range = playerRangeFor(game);
   return (
     <button
       type="button"
-      onClick={() => onPick(game)}
-      className={cx('relative flex min-h-[220px] flex-col overflow-hidden rounded-3xl border border-line bg-surface p-3 text-left transition active:scale-[0.97]', FOCUS_RING)}
+      onClick={() => { if (!disabled && onPick) onPick(game); }}
+      aria-disabled={disabled || undefined}
+      data-game-tile={game.id}
+      data-dimmed={dimmed ? 'true' : undefined}
+      className={cx(
+        'relative flex min-h-[220px] flex-col overflow-hidden rounded-3xl border bg-surface p-3 text-left transition',
+        !disabled && 'active:scale-[0.97]',
+        dimmed && 'opacity-45 saturate-50',
+        selected ? 'border-accent ring-2 ring-accent' : 'border-line',
+        FOCUS_RING
+      )}
       style={{ backgroundImage: 'radial-gradient(95% 62% at 50% 0%, ' + hexA(game.accent, 0.24) + ', transparent 72%)' }}
     >
       {game.status !== 'ready' && (
@@ -30,7 +40,7 @@ function GameTile({ game, onPick }) {
       <h3 className="font-display text-xl font-extrabold leading-tight">{game.title}</h3>
       <p className="text-sm text-muted">{game.tagline}</p>
       <p className="mt-2 flex items-center gap-1.5 text-sm font-bold tabular-nums" style={{ color: game.accent }}>
-        <Users size={16} aria-hidden="true" /> {rangeLabel(range)}
+        <Users size={16} aria-hidden="true" /> {note || rangeLabel(range)}
       </p>
     </button>
   );
@@ -59,27 +69,20 @@ function ResumeBanner({ session, onResume, onDiscard }) {
   );
 }
 
-/* Laufender Online-Raum: zurück in den Raum oder verlassen. */
-function OnlineRoomBanner({ onOpen }) {
-  const online = useOnline();
-  if (!online.active) return null;
-  const game = online.room ? getGame(online.room.gameId) : null;
-  const playing = !!online.room && online.room.status === 'playing';
+/* Online-Gruppe: mehrere Handys, ein Raum für beliebig viele Spiele nacheinander. */
+function OnlineGroupCard({ onRoom }) {
   return (
-    <section className="rounded-3xl border border-accent/60 bg-accent/10 p-4" aria-label="Online-Raum">
+    <section className="rounded-3xl border border-line bg-surface p-4" aria-label="Online-Gruppe" data-online-group-card>
       <div className="flex items-center gap-3">
-        <span className="flex size-[52px] shrink-0 items-center justify-center rounded-full bg-accent text-onaccent"><Wifi size={26} strokeWidth={2.4} aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-accent">Online-Raum {online.active.code}</p>
-          <p className="truncate font-display text-2xl font-extrabold leading-tight">{game ? game.title : 'Verbinde …'}</p>
-          <p className="truncate text-sm text-muted">{playing ? 'Partie läuft' : 'Lobby'} · {online.members.length} online{online.isHost ? ' · du bist Host' : ''}</p>
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-accent"><Wifi size={24} strokeWidth={2.4} aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <h2 className="font-display text-xl font-extrabold leading-tight">Online-Gruppe</h2>
+          <p className="text-sm leading-snug text-muted">Jeder mit eigenem Handy. Einmal einladen, dann Spiel für Spiel zusammen.</p>
         </div>
       </div>
-      <div className="mt-3 flex gap-2">
-        <Button variant="primary" size="lg" icon={Play} onClick={onOpen} data-online-resume>Zum Raum</Button>
-        <IconButton label="Raum verlassen" onClick={() => online.actions.leaveRoom()} className="size-14 border border-line bg-raised">
-          <LogOut size={22} aria-hidden="true" />
-        </IconButton>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="primary" icon={Globe} onClick={() => onRoom('create')} data-group-create>Gruppe erstellen</Button>
+        <Button variant="secondary" icon={LogIn} onClick={() => onRoom('join')} data-group-join>Gruppe beitreten</Button>
       </div>
     </section>
   );
@@ -106,7 +109,7 @@ function HomeScreen({ onPickGame, onEditPlayers, onResume, onProfiles, onScorebo
       }
     >
       <div className="flex flex-col gap-4">
-        {onRoom && <OnlineRoomBanner onOpen={onRoom} />}
+        {onRoom && <OnlineGroupCard onRoom={onRoom} />}
         {state.session && (
           <ResumeBanner session={state.session} onResume={onResume} onDiscard={() => setConfirmDiscard(true)} />
         )}
@@ -177,4 +180,4 @@ function HomeScreen({ onPickGame, onEditPlayers, onResume, onProfiles, onScorebo
   );
 }
 
-export { GameTile, ResumeBanner, HomeScreen };
+export { GameTile, ResumeBanner, OnlineGroupCard, HomeScreen };

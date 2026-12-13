@@ -354,7 +354,7 @@ function BsBattle({ players, gameState: state, setGameState, endTurn, pause, onl
   );
 }
 
-function BsOver({ players, gameState: state, endTurn, pause, endSession }) {
+function BsOver({ players, gameState: state, endTurn, pause, endSession, online }) {
   const w = state.winner;
   const l = 1 - w;
   const wp = players[w];
@@ -382,9 +382,53 @@ function BsOver({ players, gameState: state, endTurn, pause, endSession }) {
           </section>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-2">
-        <Button variant="primary" size="xl" icon={RotateCcw} onClick={again} data-bs-again>Nochmal spielen</Button>
-        <Button variant="secondary" size="lg" icon={House} onClick={toLobby}>Zur Lobby</Button>
+      {online ? <div className="shrink-0">{online.endActions}</div> : (
+        <div className="flex shrink-0 flex-col gap-2">
+          <Button variant="primary" size="xl" icon={RotateCcw} onClick={again} data-bs-again>Nochmal spielen</Button>
+          <Button variant="secondary" size="lg" icon={House} onClick={toLobby}>Zur Lobby</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* Online-Zuschauer: Beide Gewässer nur mit Treffern, Fehlschüssen und versenkten Schiffen (keine Flotten). */
+function BsSpectator({ players, gameState: state, pause }) {
+  const [areaRef, area] = useElementSize();
+  const cell = Math.max(0, Math.floor(Math.min((area.w - 6) / BS_SIZE, (area.h - 56) / (2 * BS_SIZE))));
+  const placing = state.phase === 'placement';
+  const ready = Array.isArray(state.ready) ? state.ready : [false, false];
+  const turnP = placing ? null : players[state.turn];
+  return (
+    <div className="flex h-full min-h-0 flex-col px-3" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}>
+      <h1 className="sr-only">Schiffe versenken, Zuschauer</h1>
+      <header className="flex shrink-0 items-center gap-2 pb-1 pt-2">
+        <p data-bs-spectator className="min-w-0 flex-1 truncate font-display text-xl font-extrabold leading-tight">
+          {placing ? 'Flotten werden aufgestellt' : <span style={{ color: colorById(turnP.colorId).hex }}>{turnP.name} schießt</span>}
+        </p>
+        <IconButton label="Menü" onClick={pause} className="text-muted"><House size={22} aria-hidden="true" /></IconButton>
+      </header>
+      <div ref={areaRef} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 py-2">
+      {placing ? (
+        <ul className="flex w-full flex-col gap-2 self-start">
+          {players.map((p, i) => (
+            <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2 pr-3">
+              <PlayerAvatar player={p} size={40} />
+              <span className="min-w-0 flex-1 truncate font-bold">{p.name}</span>
+              <span className={cx('text-sm font-extrabold', ready[i] ? 'text-accent' : 'text-muted')}>{ready[i] ? 'Bereit' : 'stellt auf …'}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          {cell > 0 && [0, 1].map((seat) => (
+            <section key={seat} aria-label={'Gewässer von ' + players[seat].name} className="flex flex-col items-center gap-0.5">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-muted">Gewässer von <span style={{ color: colorById(players[seat].colorId).hex }}>{players[seat].name}</span></p>
+              <BsBoard cells={bsBoardCells(state.fleets[seat], state.shots[1 - seat], false)} cell={cell} label={'Gewässer von ' + players[seat].name} dataKey={'spec-' + seat} className="overflow-hidden rounded-md" />
+            </section>
+          ))}
+        </>
+      )}
       </div>
     </div>
   );
@@ -394,9 +438,10 @@ function BattleshipGame(props) {
   const { players, gameState: state, recordGameResult } = props;
   const over = state.phase === 'over';
   useReportResult('battleship', recordGameResult, over, over ? [players[state.winner].id] : [], players);
+  if (props.online && props.online.spectator && state.phase !== 'over') return <BsSpectator {...props} />;
   if (state.phase === 'placement') return <BsPlacement key={'p' + state.placing} {...props} />;
   if (state.phase === 'battle') return <BsBattle {...props} />;
   return <BsOver {...props} />;
 }
 
-export { BS_WATER, BS_LINE, BS_STYLES, BsCellView, BsBoard, bsCellSize, BsShipDots, BsPlacement, BsFleetStatus, BsBattle, BsOver, BattleshipGame };
+export { BS_WATER, BS_LINE, BS_STYLES, BsCellView, BsBoard, bsCellSize, BsShipDots, BsPlacement, BsFleetStatus, BsBattle, BsOver, BsSpectator, BattleshipGame };
